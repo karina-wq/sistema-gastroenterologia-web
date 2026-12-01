@@ -1,4 +1,4 @@
-"""Indicadores y reportes: los 6 indicadores de la tesis agrupados en sus 3 módulos
+"""Indicadores y reportes: los indicadores de la tesis (TEA, TRI, TCP, TRC, TCC, TPS) y accesos no exitosos agrupados en sus 3 módulos
 (Seguimiento de control, Calidad del control y Seguridad), con detalle y descarga a Excel."""
 import os
 import tempfile
@@ -25,6 +25,8 @@ INDICADORES = {
                         "Registros con todos los campos obligatorios ÷ registros", True),
     "SEGUR_EVENTOS": ("Seguridad", "Eventos adversos",
                       "Atenciones con evento adverso ÷ atenciones", False),
+    "SEGUR_INCOMPLETOS": ("Seguridad", "Registros con datos incompletos",
+                          "Registros con algún campo obligatorio vacío ÷ registros revisados", False),
     "SEGUR_ACCESOS": ("Seguridad", "Accesos no autorizados",
                       "Intentos de acceso no exitosos ÷ intentos de acceso totales", False),
 }
@@ -32,6 +34,28 @@ MODULOS = [("Seguimiento", "Seguimiento de control", "bi-arrow-repeat"),
            ("Calidad", "Calidad del control", "bi-clipboard2-check"),
            ("Seguridad", "Seguridad", "bi-shield-check")]
 PREFIJO = {"Seguimiento": "SEGUI_", "Calidad": "CALID_", "Seguridad": "SEGUR_"}
+
+
+def con_incompletos(df):
+    """Agrega el indicador TRI (registros con datos incompletos) a un DataFrame de indicadores.
+
+    Se obtiene del indicador «Registros completos» (CALID_COMPLETOS): incompletos = registros − completos,
+    y su porcentaje es 100 − porcentaje de completos. Funciona igual para el periodo y para el mensual."""
+    if df is None or df.empty:
+        return df
+    col = col_codigo(df)
+    if not col:
+        return df
+    base = df[df[col].astype(str) == "CALID_COMPLETOS"].copy()
+    if base.empty:
+        return df
+    base[col] = "SEGUR_INCOMPLETOS"
+    if "dimension" in base.columns:
+        base["dimension"] = "Seguridad"
+    if "numerador" in base.columns and "denominador" in base.columns:
+        base["numerador"] = base["denominador"] - base["numerador"]
+    base["porcentaje"] = base["porcentaje"].map(lambda v: None if v is None or pd.isna(v) else round(100 - float(v), 2))
+    return pd.concat([df, base], ignore_index=True)
 
 
 def col_codigo(df):
@@ -104,6 +128,8 @@ def panel():
         if not ok:
             return render_template("indicadores.html", desde=desde, hasta=hasta, error=True)
         datos[nombre] = valor
+    datos["indicadores"] = con_incompletos(datos["indicadores"])
+    datos["mensual"] = con_incompletos(datos["mensual"])
 
     modulos = []
     for clave, titulo, icono in MODULOS:
